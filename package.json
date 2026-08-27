@@ -38,16 +38,16 @@
     "license": "MIT",
     "dependencies": {
         "blessed": "^0.1.81",
-        "chalk": "^5.6.2",
-        "commander": "^12.1.0",
+        "chalk": "^6.0.0",
+        "commander": "^15.0.0",
         "progress": "^2.0.3",
-        "sharp": "^0.34.5",
+        "sharp": "^0.35.4",
         "speaker": "^0.5.5",
         "supports-terminal-graphics": "^0.1.0"
     },
     "type": "module",
     "devDependencies": {
-        "@types/node": "^25.9.5",
+        "@types/node": "^26.3.0",
         "@types/progress": "^2.0.7",
         "prettier": "^3.9.6",
         "tsx": "^4.23.12",
