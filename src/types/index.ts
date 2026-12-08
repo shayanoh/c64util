@@ -11,7 +11,32 @@ export interface C64Info {
     totalBytes: number;
 }
 
+export interface BarOptions {
+    col: number;
+    row: number;
+    width: number;
+    height: number;
+    todo: number; // colour of the part still to load
+    done: number;
+}
+
+export interface LoadScreen {
+    bitmap: Buffer; // 8000
+    screen: Buffer; // 1000
+    color: Buffer; // 1000
+    background: number;
+}
+
+export interface TurboOptions {
+    graphics: boolean; // false: text screen with a bar in the bottom line
+    jump?: number; // start here after loading instead of typing RUN
+    keepScreen: boolean; // leave the loading picture up
+    screen?: LoadScreen; // undefined: the built in picture
+    bar: BarOptions | null; // null: no bar in the picture
+}
+
 export interface C64FileInfo {
+    turbo?: TurboOptions; // undefined: KERNAL tape format
     index: number;
     type: CbmFileType;
     name: string;

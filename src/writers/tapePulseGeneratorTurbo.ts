@@ -1,5 +1,5 @@
 import { readFile } from 'fs/promises';
-import { C64FileInfo } from '../types/index.js';
+import { C64FileInfo, LoadScreen, TurboOptions } from '../types/index.js';
 import {
     TapePulseGenerator,
     TapePulseGeneratorOptions
@@ -11,11 +11,30 @@ import { fileURLToPath } from 'url';
 const PULSE_SHORT = 80;
 const PULSE_LONG = 300;
 
+// The end of the loader (loader_header.asm, "finish"): sei, lda #$37, sta $01
+const FINISH_CODE = Buffer.from([0x78, 0xa9, 0x37, 0x85, 0x01]);
+
 export class TapePulseGeneratorTurbo extends TapePulseGenerator {
-    private noGraphics: boolean = false;
-    constructor(options: TapePulseGeneratorOptions, noGraphics: boolean) {
+    private turbo: TurboOptions;
+    constructor(options: TapePulseGeneratorOptions, turbo: TurboOptions) {
         super(options);
-        this.noGraphics = noGraphics;
+        const jump = turbo.jump;
+        if (jump !== undefined && !(jump >= 0 && jump <= 0xffff)) {
+            throw new Error('Invalid jump address: ' + jump);
+        }
+        this.turbo = turbo;
+    }
+
+    // Overwrites the loader's ending, after its sei, with a jump. Sent while
+    // the loader is still reading blocks, so the code is not running yet.
+    private generateJumpPatch(headerCode: Buffer, jump: number) {
+        const at = headerCode.indexOf(FINISH_CODE, 2);
+        if (at < 0) {
+            throw new Error('Loader ending not found: cannot add a jump');
+        }
+        const addr = headerCode.readUInt16LE(0) + at - 2 + 1;
+        const patch = Buffer.from([0x4c, jump & 0xff, jump >> 8]);
+        this.generateTurboBuffer(addr, addr + patch.length, patch);
     }
 
     private async getLoaderCode(): Promise<{
@@ -69,7 +88,8 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
 
         this.sendPause(500);
 
-        if (!this.noGraphics) await this.generateTurboGraphics();
+        const graphics = this.turbo.graphics;
+        if (graphics) await this.generateTurboGraphics();
 
         this.startProgress(file.data.length);
 
@@ -89,7 +109,7 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
                 file.data.subarray(writtenBytes, writtenBytes + bytesToWrite)
             );
             writtenBytes += bytesToWrite;
-            if (this.noGraphics) {
+            if (!graphics) {
                 this.generateTurboTextProgress(
                     writtenBytes / totalSize,
                     newEndAddr
@@ -103,10 +123,14 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
             this.updateProgress(writtenBytes, totalSize);
         }
 
-        if (!this.noGraphics) {
+        if (graphics && !this.turbo.keepScreen) {
             this.generateTurboGraphicsFinal();
         }
-        this.generateTurboAutorun();
+        if (this.turbo.jump === undefined) {
+            this.generateTurboAutorun();
+        } else {
+            this.generateJumpPatch(loaderHeaderCode, this.turbo.jump);
+        }
 
         this.generateTurboPilot();
         this.generateEncodedByte(0);
@@ -170,29 +194,32 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         this.generateTurboPoke(0xc6, 1); //keyboard buffer length
     }
 
-    private async generateTurboGraphics() {
+    private async readBuiltInScreen(): Promise<LoadScreen> {
         const scriptDir = dirname(fileURLToPath(import.meta.url));
         const assetDir = join(scriptDir, '../../assets');
         // Use in development:
         // const assetDir = join(scriptDir, '../../c64turbo');
-        const loaderImage = await readFile(join(assetDir, 'loading.bin')); //Bitmap, Screen, Color
+        const image = await readFile(join(assetDir, 'loading.bin')); //Bitmap, Screen, Color
+        return {
+            bitmap: image.subarray(0, 8000),
+            screen: image.subarray(8000, 9000),
+            color: image.subarray(9000, 10000),
+            background: 0
+        };
+    }
+
+    private async generateTurboGraphics() {
+        const image = this.turbo.screen ?? (await this.readBuiltInScreen());
         const bitmapLen = 8000;
         const screenLen = 1000;
         const colorLen = 1000;
-        const bitmapStart = 0;
-        const screenStart = bitmapLen;
-        const colorStart = bitmapLen + colorLen;
 
         const screenAddr = 0xc800;
         const bitmapAddr = 0xe000;
         const colorAddr = 0xd800;
 
-        this.generateTurboBuffer(
-            colorAddr,
-            colorAddr + colorLen,
-            loaderImage.subarray(colorStart, colorStart + colorLen)
-        );
-        this.generateTurboPoke(0xd021, 0);
+        this.generateTurboBuffer(colorAddr, colorAddr + colorLen, image.color);
+        this.generateTurboPoke(0xd021, image.background);
         this.generateTurboPoke(0xdd00, 0);
         this.generateTurboPoke(0xd018, 0x2e); // 0010 1110 [0010] 2*1k = screen - [111x] * 15*1k = bitmap
         this.generateTurboPoke(0xd011, 0x3b);
@@ -200,12 +227,12 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         this.generateTurboBuffer(
             screenAddr,
             screenAddr + screenLen,
-            loaderImage.subarray(screenStart, screenStart + screenLen)
+            image.screen
         );
         this.generateTurboBuffer(
             bitmapAddr,
             bitmapAddr + bitmapLen,
-            loaderImage.subarray(bitmapStart, bitmapStart + bitmapLen)
+            image.bitmap
         );
     }
 
@@ -240,27 +267,21 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         percent: number,
         loaderWrittenAddress: number
     ) {
-        const width = 36;
-        const lineWidth = 40;
-        const filledBars = Math.floor(percent * width);
-        const colorBuf = Buffer.alloc(width, 11);
-        for (var i = 0; i < filledBars; i++) colorBuf[i] = 1;
+        const bar = this.turbo.bar;
+        if (!bar) return;
+        const filled = Math.floor(percent * bar.width);
+        const colorBuf = Buffer.alloc(bar.width, bar.todo);
+        colorBuf.fill(bar.done, 0, filled);
 
-        const rowStart = 20;
-        const colStart = 2;
-        const baseAddress = 0xd800;
-
-        var address = baseAddress + rowStart * 40 + colStart;
+        const address = 0xd800 + bar.row * 40 + bar.col;
 
         // If loader has written program data over out graphics, do not corrupt it.
         if (loaderWrittenAddress >= address) return;
 
-        this.generateTurboBuffer(address, address + width, colorBuf);
-        this.generateTurboBuffer(
-            address + lineWidth,
-            address + lineWidth + width,
-            colorBuf
-        );
+        for (let line = 0; line < bar.height; line++) {
+            const start = address + line * 40;
+            this.generateTurboBuffer(start, start + bar.width, colorBuf);
+        }
     }
     private generateTurboGraphicsFinal() {
         // Reset back to text mode and normal addresses

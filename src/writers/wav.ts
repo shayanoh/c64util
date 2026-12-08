@@ -20,14 +20,12 @@ const BYTE_LOW = 0x00;
 export class WavWriter extends Writer {
     private sampleRate: number;
     private totalSamples: number = 0;
-    private turbo: boolean = false;
 
-    private pulseGenerator: TapePulseGenerator;
+    private pulseGeneratorOptions: TapePulseGeneratorOptions;
     constructor(filePath: string, options: WriterOptions = {}) {
         super(filePath, options);
         this.sampleRate = options.wavSampleRate || 48000;
-        this.turbo = options.wavTurbo ?? false;
-        const pulseGeneratorOptions: TapePulseGeneratorOptions = {
+        this.pulseGeneratorOptions = {
             pulseCallback: (cycles) => this.writePulse(cycles),
             progressStartCallback: (total: number) => {
                 this.createProgressBar(
@@ -42,16 +40,16 @@ export class WavWriter extends Writer {
                 this.finishProgress();
             }
         };
-        if (this.turbo) {
-            this.pulseGenerator = new TapePulseGeneratorTurbo(
-                pulseGeneratorOptions,
-                options.wavTurboNoGraphics ?? false
-            );
-        } else {
-            this.pulseGenerator = new TapePulseGeneratorKernal(
-                pulseGeneratorOptions
-            );
-        }
+    }
+
+    // each file brings its own format
+    private generatorFor(file: C64FileInfo): TapePulseGenerator {
+        return file.turbo
+            ? new TapePulseGeneratorTurbo(
+                  this.pulseGeneratorOptions,
+                  file.turbo
+              )
+            : new TapePulseGeneratorKernal(this.pulseGeneratorOptions);
     }
 
     private writePulse(cycles: number) {
@@ -77,11 +75,12 @@ export class WavWriter extends Writer {
         this.write(this.generateWavHeader(0)); // Placeholder header, will be overwritten later
         this.totalSamples = 0;
         for (let i = 0; i < files.length; i++) {
+            const generator = this.generatorFor(files[i]);
             if (i > 0) {
-                this.pulseGenerator.sendPause(PAUSE_INTRA_FILE_MS);
+                generator.sendPause(PAUSE_INTRA_FILE_MS);
             }
 
-            await this.pulseGenerator.generatePulses(files[i]);
+            await generator.generatePulses(files[i]);
         }
     }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Command } from 'commander';
+import { Args, InputSpec, parseArgs } from './args.js';
 import chalk from 'chalk';
 import { stat } from 'fs/promises';
 import { Reader } from './base/reader.js';
@@ -10,20 +10,6 @@ import { ReaderFactory } from './base/readerFactory.js';
 import { WriterFactory } from './base/writerFactory.js';
 import { selectFile } from './player/fileSelector.js';
 import { playWavBuffer } from './player/audioPlayer.js';
-
-interface CliOptions {
-    input: string;
-    output: string;
-    rate: string;
-    files: string;
-    formats: boolean;
-    help: boolean;
-    turbo: boolean;
-    nographics: boolean;
-    play: boolean;
-    extended: boolean;
-    nopreview: boolean;
-}
 
 function showFormats(): void {
     const FORMAT_INFO = [
@@ -87,38 +73,24 @@ function showFormats(): void {
     );
 }
 
-const program = new Command();
+function fail(message: string): never {
+    console.log(chalk.red('✗ Error: ') + message);
+    process.exit(1);
+}
 
-program
-    .name('c64util')
-    .description(
-        'Convert Commodore 64 game/disk/tape formats to WAV audio files'
-    )
-    .option('-i, --input [file]', 'Input file (required)')
-    .option('-o, --output [file]', 'Output file')
-    .option('-r, --rate [hz]', '', '48000')
-    .option('-t, --turbo', '', false)
-    .option('--nographics', 'No turbo loader graphics', false)
-    .option('--nopreview', 'No image preview after quantization', false)
-    .option('-f, --files [mode]', '', 'auto')
-    .option(
-        '-p, --play',
-        'Interactive play mode: select and play programs',
-        false
-    )
-    .option('-F, --formats', 'List supported formats')
-    .option('-e, --extended', 'Extended image colors', false)
-    .option('-h, --help', 'Show this help text')
-    .showHelpAfterError('Use --help to see usage.');
-
-const options = program.parse(process.argv).opts() as CliOptions;
+let options: Args;
+try {
+    options = parseArgs(process.argv.slice(2));
+} catch (err) {
+    fail((err as Error).message + '\nUse --help to see usage.');
+}
 
 if (options.formats) {
     showFormats();
     process.exit(0);
 }
 
-if (!options.input || options.help) {
+if (options.help) {
     console.log(
         chalk.bold.cyan('\n📼 C64Util - Commodore 64 Tape Utility') +
             '\n\n' +
@@ -159,6 +131,18 @@ if (!options.input || options.help) {
             '  ' +
             chalk.yellow('-h, --help') +
             '           Show this help text\n\n' +
+            chalk.bold('Several inputs:') +
+            ' repeat -i. -t, -e, -f and the loader options\n' +
+            '  below belong to the -i before them; before the first -i, to all.\n\n' +
+            chalk.bold('Turbo loader options (with -t):') +
+            '\n' +
+            '  --jump <addr>        Start there after loading, instead of RUN\n' +
+            '  --keepscreen         Leave the loading picture up (needs --jump)\n' +
+            '  --loadscreen <image> Your own loading picture\n' +
+            '  --bar-pos col,row    Progress bar position, in characters\n' +
+            '  --bar-size w,h       Progress bar size, in characters\n' +
+            '  --bar-colors a,b     Colours: still to load, loaded\n' +
+            '  --noprogress         No progress bar in the picture\n\n' +
             chalk.bold('Examples:') +
             '\n' +
             chalk.yellow(' c64util -i game.t64') +
@@ -175,25 +159,50 @@ if (!options.input || options.help) {
     process.exit(0);
 }
 
-let reader: Reader;
-try {
-    reader = ReaderFactory.getReader(options.input, {
-        imageExtended: options.extended,
-        imagePreview: !options.nopreview
-    });
-} catch (err) {
-    const error = err as Error;
-    console.log(chalk.red('✗ Failed to create reader: ') + error.message);
-    process.exit(1);
+async function readInput(input: InputSpec): Promise<C64Info> {
+    let reader: Reader;
+    try {
+        reader = ReaderFactory.getReader(input.path, {
+            imageExtended: input.extended,
+            imagePreview: options.preview
+        });
+    } catch (err) {
+        fail('Failed to create reader: ' + (err as Error).message);
+    }
+    try {
+        return await reader.read();
+    } catch (err) {
+        fail('Failed to read input file: ' + (err as Error).message);
+    }
 }
 
-let info: C64Info;
-try {
-    info = await reader.read();
-} catch (err) {
-    const error = err as Error;
-    console.log(chalk.red('✗ Failed to read input file: ') + error.message);
-    process.exit(1);
+// the entries an input contributes, marked with its tape format
+function chosenFiles(
+    input: InputSpec,
+    info: C64Info,
+    all: boolean
+): C64FileInfo[] {
+    let files = info.files;
+    if (input.files === 'auto') {
+        if (!all) files = [files[0]];
+    } else if (input.files !== 'all') {
+        const index = Number(input.files);
+        files = files.filter((f) => f.index == index);
+        if (files.length === 0) {
+            fail(
+                `Invalid file index: ${input.files} ` +
+                    `(must be 1-${info.files.length})`
+            );
+        }
+    }
+    if (!input.turbo) return files;
+    const turbo = {
+        graphics: input.graphics,
+        jump: input.jump,
+        keepScreen: input.keepScreen,
+        bar: input.bar
+    };
+    return files.map((file) => ({ ...file, turbo: { ...turbo } }));
 }
 
 function formatInfo(info: C64Info): void {
@@ -265,34 +274,26 @@ function formatInfo(info: C64Info): void {
     );
 }
 
-formatInfo(info);
-
-if (info.files.length == 0) {
-    console.log(
-        '\n' + chalk.yellow('! No programs found in input file, quitting.')
-    );
-    process.exit(1);
+const inputs: { spec: InputSpec; info: C64Info }[] = [];
+for (const spec of options.inputs) {
+    const info = await readInput(spec);
+    formatInfo(info);
+    if (info.files.length == 0) {
+        console.log(
+            '\n' + chalk.yellow('! No programs found in input file, quitting.')
+        );
+        process.exit(1);
+    }
+    inputs.push({ spec, info });
 }
 
 if (options.play) {
-    if (options.output) {
-        console.log(
-            chalk.red('✗ Error: ') +
-                '-p/--play and -o/--output are mutually exclusive'
-        );
-        process.exit(1);
-    }
-    if (options.files !== 'auto') {
-        console.log(
-            chalk.red('✗ Error: ') +
-                '-p/--play and -f/--files are mutually exclusive'
-        );
-        process.exit(1);
-    }
+    const files = inputs.flatMap((i) => chosenFiles(i.spec, i.info, true));
+    const type = inputs.length === 1 ? inputs[0].info.type : '';
 
     let selectedIndex = 0;
     while (true) {
-        const selected = await selectFile(info.files, info.type, selectedIndex);
+        const selected = await selectFile(files, type, selectedIndex);
         if (!selected) {
             console.log('\n' + chalk.cyan('ℹ Exiting play mode.'));
             process.exit(0);
@@ -301,9 +302,7 @@ if (options.play) {
         selectedIndex = selected.itemIndex;
 
         const writer = WriterFactory.getBufferWriter({
-            wavSampleRate: parseInt(options.rate),
-            wavTurbo: selected.turbo,
-            wavTurboNoGraphics: selected.turboNoGraphics
+            wavSampleRate: options.rate
         });
 
         try {
@@ -321,7 +320,7 @@ if (options.play) {
         const title = `"${selected.file.name}" (${selected.file.type})`;
 
         try {
-            await playWavBuffer(wavBuffer, parseInt(options.rate), title);
+            await playWavBuffer(wavBuffer, options.rate, title);
         } catch (err) {
             const error = err as Error;
             console.log(
@@ -336,13 +335,15 @@ if (!options.output) {
     process.exit(0);
 }
 
+if (inputs.some((i) => i.spec.turbo) && !/\.(wav|tap)$/i.test(options.output)) {
+    fail('-t/--turbo needs a .wav or .tap output');
+}
+
 let writer: Writer;
 
 try {
     writer = WriterFactory.getWriter(options.output, {
-        wavSampleRate: parseInt(options.rate),
-        wavTurbo: options.turbo,
-        wavTurboNoGraphics: options.nographics
+        wavSampleRate: options.rate
     });
 } catch (err) {
     const error = err as Error;
@@ -350,30 +351,12 @@ try {
     process.exit(1);
 }
 
-let filesToWrite: C64FileInfo[] = [];
-if (options.files === 'auto') {
-    if (writer.supportsMultipleFiles()) filesToWrite = info.files;
-    else filesToWrite = [info.files[0]];
-} else if (options.files === 'all') {
-    filesToWrite = info.files;
-} else {
-    const fileIndex = parseInt(options.files);
-    if (isNaN(fileIndex) || fileIndex < 1 || fileIndex > info.files.length) {
-        console.log(
-            chalk.red('✗ Invalid file index: ') +
-                options.files +
-                ' (must be 1-' +
-                info.files.length +
-                ')'
-        );
-        process.exit(1);
-    }
-    const file = info.files.find((f) => f.index == fileIndex);
-    if (!file) {
-        console.log(chalk.red('✗ File index not found!'));
-        process.exit(1);
-    }
-    filesToWrite = [file];
+const several = writer.supportsMultipleFiles();
+const filesToWrite = inputs.flatMap((i) =>
+    chosenFiles(i.spec, i.info, several)
+);
+if (!several && filesToWrite.length > 1) {
+    fail('this output format holds only one program');
 }
 
 try {

@@ -1,11 +1,29 @@
 import blessed from 'blessed';
 import { C64FileInfo } from '../types/index.js';
+import { DEFAULT_BAR } from '../args.js';
 
 interface SelectResult {
-    file: C64FileInfo;
-    turbo: boolean;
-    turboNoGraphics: boolean;
+    file: C64FileInfo; // with the chosen tape format
     itemIndex: number;
+}
+
+type Mode = 'kernal' | 'turbo' | 'text';
+
+function givenMode(file: C64FileInfo): Mode {
+    if (!file.turbo) return 'kernal';
+    return file.turbo.graphics ? 'turbo' : 'text';
+}
+
+function inMode(file: C64FileInfo, mode: Mode | null): C64FileInfo {
+    // recorded pulses can only be played back as they are
+    if (mode === null || file.rawCycles) return file;
+    if (mode === 'kernal') return { ...file, turbo: undefined };
+    const turbo = file.turbo ?? {
+        graphics: true,
+        keepScreen: false,
+        bar: { ...DEFAULT_BAR }
+    };
+    return { ...file, turbo: { ...turbo, graphics: mode === 'turbo' } };
 }
 
 export async function selectFile(
@@ -108,56 +126,44 @@ export async function selectFile(
         list.add(label);
     });
 
-    let turbo = false;
-    let turboNoGraphics = false;
+    // null: each entry as the command line built it
+    let override: Mode | null = null;
+
+    function currentFile(): C64FileInfo {
+        return inMode(files[list.selected as number], override);
+    }
 
     function updateModeDisplay() {
-        let mode = '';
-        if (turbo) {
-            if (turboNoGraphics) {
-                mode =
-                    '{white-fg}Mode:{/white-fg} {red-fg}Turbo{/red-fg} {green-fg}(Text Mode){/green-fg} {white-fg}(t: toggle){/white-fg}';
-            } else {
-                mode =
-                    '{white-fg}Mode:{/white-fg} {red-fg}Turbo{/red-fg} {white-fg}(t: toggle){/white-fg}';
-            }
-        } else {
-            mode = '{white-fg}Mode: Kernal (t: toggle){/white-fg}';
-        }
-        modeText.setContent(mode);
+        const names = {
+            kernal: 'Kernal',
+            turbo: '{red-fg}Turbo{/red-fg}',
+            text: '{red-fg}Turbo{/red-fg} {green-fg}(Text Mode){/green-fg}'
+        };
+        modeText.setContent(
+            `{white-fg}Mode:{/white-fg} ${names[givenMode(currentFile())]} ` +
+                '{white-fg}(t: toggle){/white-fg}'
+        );
         screen.render();
     }
 
     list.focus();
     list.select(selectedItemIndex);
-    screen.render();
+    updateModeDisplay();
+    list.on('select item', updateModeDisplay);
 
     return new Promise((resolve) => {
         list.key(['enter'], () => {
             const selected = list.selected;
             if (selected !== null && selected >= 0 && selected < files.length) {
+                const file = currentFile();
                 screen.destroy();
-                resolve({
-                    file: files[selected],
-                    turbo,
-                    turboNoGraphics,
-                    itemIndex: selected
-                });
+                resolve({ file, itemIndex: selected as number });
             }
         });
 
         list.key(['t'], () => {
-            if (turbo) {
-                if (turboNoGraphics) {
-                    turbo = false;
-                    turboNoGraphics = false;
-                } else {
-                    turboNoGraphics = true;
-                }
-            } else {
-                turbo = true;
-                turboNoGraphics = false;
-            }
+            const next = { kernal: 'turbo', turbo: 'text', text: 'kernal' };
+            override = next[givenMode(currentFile())] as Mode;
             updateModeDisplay();
         });
 
