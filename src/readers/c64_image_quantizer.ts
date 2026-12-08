@@ -309,7 +309,8 @@ export class C64ImageQuantizer {
                         height: this.imageHeight,
                         fit: 'fill'
                     })
-                    .normalise();
+                    .normalise()
+                    .removeAlpha(); // the pixels are read 3 bytes each
             })
             .catch((err) => {
                 throw new Error('Error processing image:' + err);

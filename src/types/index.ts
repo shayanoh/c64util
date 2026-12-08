@@ -31,6 +31,7 @@ export interface TurboOptions {
     graphics: boolean; // false: text screen with a bar in the bottom line
     jump?: number; // start here after loading instead of typing RUN
     keepScreen: boolean; // leave the loading picture up
+    restoreEnding?: boolean; // an earlier program on this tape jumps
     screen?: LoadScreen; // undefined: the built in picture
     bar: BarOptions | null; // null: no bar in the picture
 }

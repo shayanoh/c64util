@@ -111,3 +111,39 @@ test('transparency and a missing file are refused', async () => {
     await assert.rejects(readLoadScreen(path, null), /transparen/);
     await assert.rejects(readLoadScreen(join(dir, 'none.png'), null));
 });
+
+// colour of every pixel as the C64 would show it, as one array
+const all = (s: LoadScreen) =>
+    Array.from({ length: 160 * 200 }, (_, i) =>
+        shown(s, i % 160, Math.floor(i / 160))
+    );
+
+test('a black todo colour is still the one in colour memory', async () => {
+    const path = await picture('black.png', (x, y) =>
+        y >= 160 && y < 176 && x % 4 < 2 ? 0 : 6
+    );
+    const bar = { ...DEFAULT_BAR, todo: 0 };
+    const { screen, warning } = await readLoadScreen(path, bar);
+    assert.equal(warning, undefined);
+    const cell = 20 * 40 + 2;
+    // the two bar pixels are bit pair 11
+    assert.equal(screen.bitmap[cell * 8] >> 4, 0b1111);
+});
+
+test('a wide picture that must be converted still fills the screen', async () => {
+    const path = await picture('wide-busy.png', (x, y) =>
+        x < 4 && y < 8 ? [1, 2, 3, 4, 5][(x + y) % 5] : x >= 80 ? 2 : 6
+    );
+    const { screen, warning } = await readLoadScreen(path, null);
+    assert.match(warning!, /cell/);
+    assert.notEqual(shown(screen, 150, 100), shown(screen, 60, 100));
+});
+
+test('an opaque alpha channel changes nothing', async () => {
+    const plain = await picture('photo.png', (x, y) => (x * y) % 16);
+    const alpha = join(dir, 'photo-alpha.png');
+    await sharp(plain).ensureAlpha().png().toFile(alpha);
+    const a = await readLoadScreen(plain, null);
+    const b = await readLoadScreen(alpha, null);
+    assert.deepEqual(all(b.screen), all(a.screen));
+});

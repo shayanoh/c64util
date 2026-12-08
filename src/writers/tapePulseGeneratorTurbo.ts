@@ -27,13 +27,18 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
 
     // Overwrites the loader's ending, after its sei, with a jump. Sent while
     // the loader is still reading blocks, so the code is not running yet.
-    private generateJumpPatch(headerCode: Buffer, jump: number) {
+    // The loader stays in memory between programs, so a later one without a
+    // jump has to put the original ending back (jump undefined).
+    private generateEndingPatch(headerCode: Buffer, jump?: number) {
         const at = headerCode.indexOf(FINISH_CODE, 2);
         if (at < 0) {
             throw new Error('Loader ending not found: cannot add a jump');
         }
         const addr = headerCode.readUInt16LE(0) + at - 2 + 1;
-        const patch = Buffer.from([0x4c, jump & 0xff, jump >> 8]);
+        const patch =
+            jump === undefined
+                ? FINISH_CODE.subarray(1, 4)
+                : Buffer.from([0x4c, jump & 0xff, jump >> 8]);
         this.generateTurboBuffer(addr, addr + patch.length, patch);
     }
 
@@ -128,8 +133,9 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         }
         if (this.turbo.jump === undefined) {
             this.generateTurboAutorun();
-        } else {
-            this.generateJumpPatch(loaderHeaderCode, this.turbo.jump);
+        }
+        if (this.turbo.jump !== undefined || this.turbo.restoreEnding) {
+            this.generateEndingPatch(loaderHeaderCode, this.turbo.jump);
         }
 
         this.generateTurboPilot();

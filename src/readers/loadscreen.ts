@@ -1,6 +1,9 @@
 // A custom loading picture. A picture within the limits of the C64 multicolour
 // bitmap is taken over pixel for pixel; anything else goes through the image
 // quantizer.
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import sharp from 'sharp';
 import { BarOptions, LoadScreen } from '../types/index.js';
 import { C64Bitmap, C64ImageQuantizer } from './c64_image_quantizer.js';
@@ -114,7 +117,12 @@ function exact(
             for (let p = 0; p < 4; p++) {
                 const c = pixels[line * 4 + p];
                 byte =
-                    (byte << 2) | (c === background ? 0 : pens.indexOf(c) + 1);
+                    (byte << 2) |
+                    (c === background
+                        ? 0
+                        : c === fixed
+                          ? 3 // unused pens hold 0 too, so ask for this one first
+                          : pens.indexOf(c) + 1);
             }
             result.bitmap[cell * 8 + line] = byte;
         }
@@ -149,6 +157,25 @@ function fromQuantizer(picture: C64Bitmap, bar: BarOptions | null): LoadScreen {
     return result;
 }
 
+// The quantizer takes square pixels, so wide ones are doubled first.
+async function quantize(path: string): Promise<C64Bitmap> {
+    const { width, height } = await sharp(path).metadata();
+    if (width !== 160) {
+        return new C64ImageQuantizer(path, true).processImage();
+    }
+    const dir = await mkdtemp(join(tmpdir(), 'c64util-'));
+    try {
+        const doubled = join(dir, 'doubled.png');
+        await sharp(path)
+            .resize({ width: 320, height, fit: 'fill', kernel: 'nearest' })
+            .png()
+            .toFile(doubled);
+        return await new C64ImageQuantizer(doubled, true).processImage();
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+}
+
 export async function readLoadScreen(
     path: string,
     bar: BarOptions | null
@@ -169,7 +196,7 @@ export async function readLoadScreen(
             `${fewest} cell(s) have too many colours` +
             (bar ? ' (bar cells allow one fewer)' : '');
     }
-    const picture = await new C64ImageQuantizer(path, true).processImage();
+    const picture = await quantize(path);
     if (bar && picture.background === bar.todo) {
         throw new Error(
             `${path}: the bar's todo colour is the picture's background; ` +

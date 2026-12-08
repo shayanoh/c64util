@@ -211,6 +211,7 @@ async function chosenFiles(
         graphics: input.graphics,
         jump: input.jump,
         keepScreen: input.keepScreen,
+        restoreEnding: options.inputs.some((i) => i.jump !== undefined),
         screen: input.loadScreen
             ? await loadScreen(input.loadScreen, input.bar)
             : undefined,

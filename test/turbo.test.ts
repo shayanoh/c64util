@@ -89,3 +89,10 @@ test('no bar: colour memory is written once, with the picture', async () => {
 test('a bad jump address is refused', async () => {
     await assert.rejects(blocksFor({ ...base, jump: 0x10000 }));
 });
+
+test('a stage without a jump can undo an earlier one', async () => {
+    const blocks = await blocksFor({ ...base, restoreEnding: true });
+    // the ending as assembled: lda #$37, sta $01
+    assert.deepEqual(blocks.at(-1), { start: 0x3dd, data: [0xa9, 0x37, 0x85] });
+    assert.equal(writes(blocks, 0x277).length, 1);
+});
