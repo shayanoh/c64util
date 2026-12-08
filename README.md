@@ -53,6 +53,36 @@ c64util -i game.t64 -o game.wav -f 1      # First file only (1-based)
 c64util -i game.t64 -o game.wav -f all    # All files
 ```
 
+### Several programs on one tape
+
+Repeat `-i`. `-t`, `-e`, `-f` and the loader options below belong to the `-i`
+before them; given before the first `-i`, they apply to all.
+
+```bash
+c64util -i intro.prg -t --jump 0x080D --keepscreen --loadscreen title.png \
+        -i game.prg  -t --jump 0x080D --nographics -o game.tap
+```
+
+| Option                 | Does                                             |
+| ---------------------- | ------------------------------------------------ |
+| `--jump <addr>`        | start there after loading, instead of typing RUN |
+| `--keepscreen`         | leave the loading picture up (needs `--jump`)    |
+| `--loadscreen <image>` | your own loading picture                         |
+| `--bar-pos col,row`    | progress bar position, in characters             |
+| `--bar-size w,h`       | progress bar size                                |
+| `--bar-colors a,b`     | colours: still to load, loaded                   |
+| `--noprogress`         | no progress bar in the picture                   |
+
+A loading picture of 160x200 wide pixels (or 320x200 with doubled ones), in a
+C64 palette, with one background and at most 3 more colours per 4x8 cell, is
+kept pixel for pixel; anything else is converted, with a warning. The bar only
+changes colour memory: draw its shape in the "still to load" colour, and use at
+most 2 other colours besides the background in those cells.
+
+A program that jumps back to `$0351` loads the next program on the tape, as long
+as it leaves `$02A7-$03FF` alone, has switched off its interrupts, and shows a
+screen you want to see meanwhile.
+
 ### Convert from Audio File
 
 ```bash
@@ -123,8 +153,8 @@ Extensible plugin-based design:
 - `src/player/` - Interactive play mode TUI
 - `src/base/` - Abstract base classes and factories
 - `c64turbo/` - Turbo loader and image viewer in 64tass-compatible assembly
-  (assemble with `npm run buildasm`; requires [64tass](https://tass64.sourceforge.net/)
-  on `PATH`)
+  (assemble with `npm run buildasm`; requires
+  [64tass](https://tass64.sourceforge.net/) on `PATH`)
 - `assets/` - Assembled turbo loader and graphics screen, for use in
   `c64util -t`
 - `dist/` - Compiled JavaScript output

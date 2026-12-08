@@ -8,6 +8,7 @@ import { C64FileInfo, C64Info } from './types/index.js';
 import { Writer } from './base/writer.js';
 import { ReaderFactory } from './base/readerFactory.js';
 import { WriterFactory } from './base/writerFactory.js';
+import { readLoadScreen } from './readers/loadscreen.js';
 import { selectFile } from './player/fileSelector.js';
 import { playWavBuffer } from './player/audioPlayer.js';
 
@@ -176,12 +177,22 @@ async function readInput(input: InputSpec): Promise<C64Info> {
     }
 }
 
+async function loadScreen(path: string, bar: InputSpec['bar']) {
+    try {
+        const { screen, warning } = await readLoadScreen(path, bar);
+        if (warning) console.log(chalk.yellow('! ' + warning));
+        return screen;
+    } catch (err) {
+        fail('Loading picture: ' + (err as Error).message);
+    }
+}
+
 // the entries an input contributes, marked with its tape format
-function chosenFiles(
+async function chosenFiles(
     input: InputSpec,
     info: C64Info,
     all: boolean
-): C64FileInfo[] {
+): Promise<C64FileInfo[]> {
     let files = info.files;
     if (input.files === 'auto') {
         if (!all) files = [files[0]];
@@ -200,6 +211,9 @@ function chosenFiles(
         graphics: input.graphics,
         jump: input.jump,
         keepScreen: input.keepScreen,
+        screen: input.loadScreen
+            ? await loadScreen(input.loadScreen, input.bar)
+            : undefined,
         bar: input.bar
     };
     return files.map((file) => ({ ...file, turbo: { ...turbo } }));
@@ -288,7 +302,10 @@ for (const spec of options.inputs) {
 }
 
 if (options.play) {
-    const files = inputs.flatMap((i) => chosenFiles(i.spec, i.info, true));
+    const files: C64FileInfo[] = [];
+    for (const i of inputs) {
+        files.push(...(await chosenFiles(i.spec, i.info, true)));
+    }
     const type = inputs.length === 1 ? inputs[0].info.type : '';
 
     let selectedIndex = 0;
@@ -352,9 +369,10 @@ try {
 }
 
 const several = writer.supportsMultipleFiles();
-const filesToWrite = inputs.flatMap((i) =>
-    chosenFiles(i.spec, i.info, several)
-);
+const filesToWrite: C64FileInfo[] = [];
+for (const i of inputs) {
+    filesToWrite.push(...(await chosenFiles(i.spec, i.info, several)));
+}
 if (!several && filesToWrite.length > 1) {
     fail('this output format holds only one program');
 }
