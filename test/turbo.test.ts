@@ -65,12 +65,17 @@ test('the bar goes where it is asked for', async () => {
         bar
     });
     const colour = blocks.filter((b) => b.start > 0xd800 && b.start < 0xdc00);
-    assert.ok(colour.length > 0);
+    // drawn in full once, then only the cells that became done
+    assert.equal(colour[0].start, 0xd800 + 884);
+    assert.equal(colour[0].data.length, 32);
+    const cells = colour.slice(1).flatMap((b) => b.data);
+    assert.ok(colour.length > 1 && cells.length < 32);
+    assert.ok(cells.every((c) => c === 7));
+    const screen = new Map<number, number>();
     for (const b of colour) {
-        assert.equal(b.start, 0xd800 + 884);
-        assert.equal(b.data.length, 32);
+        b.data.forEach((v, i) => screen.set(b.start + i, v));
     }
-    assert.deepEqual(colour.at(-1)!.data, Array(32).fill(7));
+    assert.deepEqual([...screen.values()], Array(32).fill(7));
 });
 
 test('no bar: colour memory is written once, with the picture', async () => {

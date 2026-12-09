@@ -4,6 +4,7 @@
 
 loader_irq = $2a9
 loader_reSync = $2c9
+; c64util reads this file's labels: see "What depends on the loader" in README
 
 start:
 
@@ -25,9 +26,9 @@ start:
         sta $ffff
 
 ; Read average signal length from DWORD $02A7 into CIA 1 Timer A countdown
-        lda $2a7
+        lda loader_signal
         sta $dc04
-        lda $2a8
+        lda loader_signal+1
         sta $dc05
 
 
@@ -119,6 +120,8 @@ dataLoop:
         eor LDR_CHECKSUM
         bne error
 
+; c64util patches the address of this jump to run its unpacker
+blockDone:
         jmp dataBlocks
 
 finish:

@@ -52,10 +52,9 @@ export class TapWriter extends Writer {
             this.write(tapBuffer);
             this.totalBytes += 1;
         } else {
+            // long pulses are stored in cycles, not in units of 8 cycles
             const tapBuffer = Buffer.alloc(4, 0);
-            tapBuffer[1] = tapValue & 0xff;
-            tapBuffer[2] = (tapValue >> 8) & 0xff;
-            tapBuffer[3] = (tapValue >> 16) & 0xff;
+            tapBuffer.writeUIntLE(Math.min(Math.round(cycles), 0xffffff), 1, 3);
             this.write(tapBuffer);
             this.totalBytes += 4;
         }

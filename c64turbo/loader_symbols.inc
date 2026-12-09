@@ -17,3 +17,8 @@ loader_header_start = $0351
 
 ; Must match waitForByte in loader_header.asm (used by loader.asm at $02a7)
 waitForByteRoutine = $03f0
+
+; Repeated by hand across sources; test/loader.test.ts checks them
+loader_signal = $02a7
+loader_dataBlocks = $038b
+loader_blockDone = $03d9

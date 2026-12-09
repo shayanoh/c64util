@@ -94,16 +94,6 @@ export class TapePulseDecoder {
                 continue;
             }
 
-            // If there's a raw block between this pilot and last end of pulse,
-            // add it as raw
-            if (pilot.start - lastPulseIndex > 500) {
-                blocks.push({
-                    bytes: pulseCycles.slice(lastPulseIndex, pilot.start),
-                    isFirstCopy: false,
-                    isRaw: true
-                });
-            }
-
             const block = this.tryDecodeBlockBounded(
                 pulses,
                 blockStart,
@@ -111,6 +101,16 @@ export class TapePulseDecoder {
             );
 
             if (!block || block.bytes.length < 10) continue;
+
+            // Whatever lies between the last block and this one is raw. Only
+            // here: a turbo stream looks like pilots that lead to no block.
+            if (pilot.start - lastPulseIndex > 500) {
+                blocks.push({
+                    bytes: pulseCycles.slice(lastPulseIndex, pilot.start),
+                    isFirstCopy: false,
+                    isRaw: true
+                });
+            }
 
             lastPulseIndex = block.endIndex;
             if (
@@ -307,7 +307,7 @@ export class TapePulseDecoder {
                     (buffer[offset + 2] << 16);
                 offset += 3;
                 bytesRead += 3;
-                pulseCycles = extended * 8;
+                pulseCycles = extended;
             } else if (byte === 0) {
                 pulseCycles = 255 * 8;
             } else {

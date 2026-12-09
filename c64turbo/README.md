@@ -18,7 +18,28 @@ the code is split into two parts.
    uses and will automatically load when C64 loads the file name from tape.
 2. **loader**: This will be stored as data, to be loaded to $2a7 by C64 Kernal
    loader.
-3. **loading.graphicscreen**: This is the turbo loader graphic screen.
+3. **unpacker**: Used by `-T`. Sent over tape into the program's own memory;
+   unpacks one chunk each time the loader is pointed at it.
+4. **loading.graphicscreen**: This is the turbo loader graphic screen.
+
+## What depends on the loader
+
+Check these when changing the loader. `pnpm run buildasm` writes `.lbl` files to
+`assets/`, and c64util takes addresses from them (`src/writers/turboLoader.ts`).
+
+| Depends on                     | Used by                                         |
+| ------------------------------ | ----------------------------------------------- |
+| label `signal_length`          | pulse threshold patched into the loader         |
+| label `blockDone` (`jmp`)      | `-T` hook: its operand is overwritten           |
+| label `finish` (`sei` first)   | `--jump` overwrites the 3 bytes after `sei`     |
+| labels `buffer_lo`/`buffer_hi` | `-T` patches the unpacker's buffer address      |
+| `loader_symbols.inc` constants | unpacker; `test/loader.test.ts` checks them     |
+| `loader_irq`, `loader_reSync`  | header calls into the loader; tested too        |
+| zero page `$61-$6b`            | loader; unpacker uses `$61-$64`, saves `$67-68` |
+| `$01 = $05` while loading      | RAM everywhere but I/O: `-T` reads it back      |
+| block format, pulse lengths    | `tapePulseGeneratorTurbo.ts`, `test/decode.ts`  |
+| unpacker's loop timing         | `unpackCycles` in `lzPacker.ts` (silences)      |
+| addresses `$02A7`, `$0351`     | README (jumping back for the next program)      |
 
 ## Development instructions
 

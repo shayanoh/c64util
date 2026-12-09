@@ -115,6 +115,9 @@ if (options.help) {
             chalk.yellow('-t, --turbo') +
             '          Add turbo loader\n' +
             '  ' +
+            chalk.yellow('-T, --turbo-compressed') +
+            '  Turbo loader with compression\n' +
+            '  ' +
             chalk.yellow('    --nographics') +
             '     Do not show graphics in turbo loader\n' +
             '  ' +
@@ -133,9 +136,9 @@ if (options.help) {
             chalk.yellow('-h, --help') +
             '           Show this help text\n\n' +
             chalk.bold('Several inputs:') +
-            ' repeat -i. -t, -e, -f and the loader options\n' +
+            ' repeat -i. -t, -T, -e, -f and the loader options\n' +
             '  below belong to the -i before them; before the first -i, to all.\n\n' +
-            chalk.bold('Turbo loader options (with -t):') +
+            chalk.bold('Turbo loader options (with -t or -T):') +
             '\n' +
             '  --jump <addr>        Start there after loading, instead of RUN\n' +
             '  --keepscreen         Leave the loading picture up (needs --jump)\n' +
@@ -209,6 +212,7 @@ async function chosenFiles(
     if (!input.turbo) return files;
     const turbo = {
         graphics: input.graphics,
+        compress: input.compress,
         jump: input.jump,
         keepScreen: input.keepScreen,
         restoreEnding: options.inputs.some((i) => i.jump !== undefined),
@@ -354,7 +358,7 @@ if (!options.output) {
 }
 
 if (inputs.some((i) => i.spec.turbo) && !/\.(wav|tap)$/i.test(options.output)) {
-    fail('-t/--turbo needs a .wav or .tap output');
+    fail('-t/-T turbo needs a .wav or .tap output');
 }
 
 let writer: Writer;

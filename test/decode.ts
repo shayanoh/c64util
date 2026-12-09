@@ -68,12 +68,15 @@ export function program(): C64FileInfo {
     };
 }
 
-export async function blocksFor(turbo: TurboOptions): Promise<Block[]> {
+export async function blocksFor(
+    turbo: TurboOptions,
+    file: C64FileInfo = program()
+): Promise<Block[]> {
     const pulses: number[] = [];
     const generator = new TapePulseGeneratorTurbo(
         { pulseCallback: (c) => pulses.push(c) },
         turbo
     );
-    await generator.generatePulses(program());
+    await generator.generatePulses(file);
     return decode(pulses);
 }

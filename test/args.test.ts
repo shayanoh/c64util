@@ -104,3 +104,15 @@ for (const line of [
         assert.throws(() => parse(line));
     });
 }
+
+test('-T is turbo with compression, also combined', () => {
+    const a = parse('-i a.prg -T --nographics -i b.prg -t -i c.prg -Te');
+    assert.deepEqual(
+        a.inputs.map((i) => [i.turbo, i.compress, i.extended]),
+        [
+            [true, true, false],
+            [true, false, false],
+            [true, true, true]
+        ]
+    );
+});

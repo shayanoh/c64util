@@ -7,6 +7,7 @@ export interface InputSpec {
     files: string;
     extended: boolean;
     turbo: boolean;
+    compress: boolean;
     graphics: boolean;
     jump?: number;
     keepScreen: boolean;
@@ -44,6 +45,7 @@ function defaults(): Pending {
         files: 'auto',
         extended: false,
         turbo: false,
+        compress: false,
         graphics: true,
         keepScreen: false,
         bar: { ...DEFAULT_BAR },
@@ -73,7 +75,7 @@ function pair(text: string, option: string, max: [number, number], min = 0) {
 // "-te" is two flags, "-r44100" and "--rate=44100" are an option and its value
 function split(argv: string[]): string[] {
     return argv.flatMap((arg) => {
-        if (/^-[tepFh]{2,}$/.test(arg)) {
+        if (/^-[tTepFh]{2,}$/.test(arg)) {
             return [...arg.slice(1)].map((c) => '-' + c);
         }
         const joined =
@@ -141,6 +143,11 @@ export function parseArgs(argv: string[]): Args {
             case '--turbo':
                 input.turbo = true;
                 break;
+            case '-T':
+            case '--turbo-compressed':
+                input.turbo = true;
+                input.compress = true;
+                break;
             case '-e':
             case '--extended':
                 input.extended = true;
@@ -207,7 +214,7 @@ export function parseArgs(argv: string[]): Args {
             barSet ||
             noProgress;
         if (turboOnly && !input.turbo) {
-            throw new Error(`${name}: turbo loader options need -t`);
+            throw new Error(`${name}: turbo loader options need -t or -T`);
         }
         if (input.keepScreen && input.jump === undefined) {
             throw new Error(`${name}: --keepscreen needs --jump`);

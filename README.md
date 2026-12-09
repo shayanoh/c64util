@@ -49,14 +49,15 @@ c64util -i game.t64                       # Display info on input file
 c64util -i game.t64 -o game.wav           # Convert to WAV
 c64util -i game.t64 -o game.wav -r 44100  # Custom sample rate
 c64util -i game.t64 -o game.wav -t        # Use turbo loader
+c64util -i game.t64 -o game.wav -T        # Turbo loader with compression
 c64util -i game.t64 -o game.wav -f 1      # First file only (1-based)
 c64util -i game.t64 -o game.wav -f all    # All files
 ```
 
 ### Several programs on one tape
 
-Repeat `-i`. `-t`, `-e`, `-f` and the loader options below belong to the `-i`
-before them; given before the first `-i`, they apply to all.
+Repeat `-i`. `-t`, `-T`, `-e`, `-f` and the loader options below belong to the
+`-i` before them; given before the first `-i`, they apply to all.
 
 ```bash
 c64util -i intro.prg -t --jump 0x080D --keepscreen --loadscreen title.png \
@@ -82,6 +83,18 @@ most 2 other colours besides the background in those cells.
 A program that jumps back to `$0351` loads the next program on the tape, as long
 as it leaves `$02A7-$03FF` alone, has switched off its interrupts, and shows a
 screen you want to see meanwhile.
+
+### Compressed turbo (`-T`)
+
+`-T` (`--turbo-compressed`) is `-t` with the loading picture and the program
+compressed; every loader option works with it. How much faster it is depends on
+the program. Unpacking uses 1 KB inside the program's own memory (filled with
+the real bytes at the end) and some zero page, which is left as `-t` would leave
+it; nothing else changes compared to `-t`. A program too small for that is sent
+as with `-t`.
+
+Turbo tapes cannot be converted back to PRG: reading a TAP or WAV keeps the
+turbo part as it is, so keep your originals.
 
 ### Convert from Audio File
 
@@ -155,8 +168,8 @@ Extensible plugin-based design:
 - `c64turbo/` - Turbo loader and image viewer in 64tass-compatible assembly
   (assemble with `npm run buildasm`; requires
   [64tass](https://tass64.sourceforge.net/) on `PATH`)
-- `assets/` - Assembled turbo loader and graphics screen, for use in
-  `c64util -t`
+- `assets/` - Assembled turbo loader, unpacker, their labels and graphics
+  screen, for use in `c64util -t` and `-T`
 - `dist/` - Compiled JavaScript output
 - `docs/` - Documentation for file formats
 

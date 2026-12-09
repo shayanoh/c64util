@@ -5,6 +5,8 @@
 ; ***************************************
 ; IRQ handler
 ; ***************************************
+; timer value for the bit threshold, patched by c64util
+signal_length:
 .byte $ff, $00
 irq_handler:
         pha
