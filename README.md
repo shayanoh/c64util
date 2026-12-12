@@ -66,6 +66,7 @@ c64util -i intro.prg -t --jump 0x080D --keepscreen --loadscreen title.png \
 
 | Option                 | Does                                             |
 | ---------------------- | ------------------------------------------------ |
+| `--pure-data`          | turbo data blocks only: no header or loader      |
 | `--jump <addr>`        | start there after loading, instead of typing RUN |
 | `--keepscreen`         | leave the loading picture up (needs `--jump`)    |
 | `--loadscreen <image>` | your own loading picture                         |
@@ -83,6 +84,16 @@ most 2 other colours besides the background in those cells.
 A program that jumps back to `$0351` loads the next program on the tape, as long
 as it leaves `$02A7-$03FF` alone, has switched off its interrupts, and shows a
 screen you want to see meanwhile.
+
+`--pure-data` leaves out the KERNAL header (with the file name) and the turbo
+loader, so such a program only loads if the loader is already in memory and
+running. The picture, progress bar and RUN or jump are still sent, as turbo
+blocks.
+
+Writing a TAP or WAV ends with a table of what each input costs on tape, in
+seconds and C64 bytes (counted once, though the KERNAL format repeats them):
+header and file name, turbo loader, program, screen extras (picture, bar, RUN),
+and what `-T` saved compared to `-t`.
 
 ### Compressed turbo (`-T`)
 

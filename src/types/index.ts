@@ -30,6 +30,7 @@ export interface LoadScreen {
 export interface TurboOptions {
     graphics: boolean; // false: text screen with a bar in the bottom line
     compress?: boolean; // pack the picture and the program (-T)
+    pureData?: boolean; // leave out the KERNAL header and the loader
     jump?: number; // start here after loading instead of typing RUN
     keepScreen: boolean; // leave the loading picture up
     restoreEnding?: boolean; // an earlier program on this tape jumps

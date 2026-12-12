@@ -255,6 +255,24 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         this.loaded = [];
         this.barFilled = undefined;
 
+        if (this.turbo.pureData) {
+            this.startSection('data');
+        } else {
+            await this.sendLoader(file.name);
+            this.sendPause(500);
+            this.startSection('data');
+        }
+
+        const data = file.data.subarray(0, totalSize);
+        const workspace = this.turbo.compress
+            ? this.findWorkspace(file.startAddr, data)
+            : null;
+        if (workspace) this.sendUnpacker(workspace);
+        await this.sendProgram(file.startAddr, data, workspace);
+    }
+
+    // the KERNAL format part: header with the file name, then the turbo loader
+    private async sendLoader(name: string) {
         const loaderCode = Buffer.from(this.assets.loader);
         // Patch average signal length in the code
         loaderCode.writeUInt16LE(
@@ -265,7 +283,7 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
             index: 0,
             startAddr: this.assets.loadAddr,
             endAddr: this.assets.loadAddr + loaderCode.length,
-            name: file.name,
+            name,
             type: 'PRG',
             data: loaderCode,
             size: loaderCode.length,
@@ -273,30 +291,37 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         };
 
         const kernal = new TapePulseGeneratorKernal({
-            pulseCallback: (cycles) => this.sendCustomPulse(cycles)
+            pulseCallback: (cycles) => this.sendCustomPulse(cycles),
+            // its data block is the turbo loader
+            sectionCallback: (section) =>
+                this.startSection(section === 'data' ? 'loader' : section),
+            byteCallback: (bytes) => this.countBytes(bytes)
         });
 
         await kernal.generatePulses(turboLoader);
+    }
 
-        this.sendPause(500);
-
-        const data = file.data.subarray(0, totalSize);
-        const workspace = this.turbo.compress
-            ? this.findWorkspace(file.startAddr, data)
-            : null;
-        if (workspace) this.sendUnpacker(workspace);
-
+    // everything sent in turbo format
+    private async sendProgram(
+        startAddr: number,
+        data: Buffer,
+        workspace: Workspace | null
+    ) {
+        const totalSize = data.length;
         const graphics = this.turbo.graphics;
+        this.startSection('screen');
         if (graphics) await this.generateTurboGraphics(workspace);
 
         this.startProgress(totalSize);
 
-        const pieces = this.programPieces(file.startAddr, data, workspace);
+        const pieces = this.programPieces(startAddr, data, workspace);
         const totalCost = pieces.reduce((sum, p) => sum + p.cost, 0);
         let sentCost = 0;
         let writtenBytes = 0;
         for (const piece of pieces) {
+            this.startSection('data');
             this.sendPiece(piece, workspace);
+            this.startSection('screen');
             this.loaded.push([piece.addr, piece.addr + piece.data.length]);
             sentCost += piece.cost;
             writtenBytes += piece.data.length;
@@ -500,6 +525,7 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
                 `Invalid turbo buffer. Size from address: ${size}, Buffer size: ${data.length}`
             );
         }
+        this.countBytes(data.length);
         this.generateTurboPilot();
         this.generateEncodedByte(2);
         this.generateEncodedByte(startAddr & 0xff);

@@ -11,6 +11,8 @@ import { WriterFactory } from './base/writerFactory.js';
 import { readLoadScreen } from './readers/loadscreen.js';
 import { selectFile } from './player/fileSelector.js';
 import { playWavBuffer } from './player/audioPlayer.js';
+import { PulseWriter } from './writers/pulseWriter.js';
+import { printReport } from './report.js';
 
 function showFormats(): void {
     const FORMAT_INFO = [
@@ -140,6 +142,7 @@ if (options.help) {
             '  below belong to the -i before them; before the first -i, to all.\n\n' +
             chalk.bold('Turbo loader options (with -t or -T):') +
             '\n' +
+            '  --pure-data          Turbo data blocks only: no header or loader\n' +
             '  --jump <addr>        Start there after loading, instead of RUN\n' +
             '  --keepscreen         Leave the loading picture up (needs --jump)\n' +
             '  --loadscreen <image> Your own loading picture\n' +
@@ -213,6 +216,7 @@ async function chosenFiles(
     const turbo = {
         graphics: input.graphics,
         compress: input.compress,
+        pureData: input.pureData,
         jump: input.jump,
         keepScreen: input.keepScreen,
         restoreEnding: options.inputs.some((i) => i.jump !== undefined),
@@ -375,8 +379,11 @@ try {
 
 const several = writer.supportsMultipleFiles();
 const filesToWrite: C64FileInfo[] = [];
+const written: { name: string; count: number }[] = [];
 for (const i of inputs) {
-    filesToWrite.push(...(await chosenFiles(i.spec, i.info, several)));
+    const files = await chosenFiles(i.spec, i.info, several);
+    filesToWrite.push(...files);
+    written.push({ name: i.spec.path, count: files.length });
 }
 if (!several && filesToWrite.length > 1) {
     fail('this output format holds only one program');
@@ -404,6 +411,7 @@ try {
             ' MB)'
     );
     writer.printInfo();
+    if (writer instanceof PulseWriter) printReport(writer, written);
 } catch (err) {
     const error = err as Error;
     console.log('\n' + chalk.red('✗ Failed to write output: ') + error.message);

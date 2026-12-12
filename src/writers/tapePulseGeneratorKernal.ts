@@ -35,6 +35,8 @@ export class TapePulseGeneratorKernal extends TapePulseGenerator {
         }
         if (file.data && file.data.length > 0) {
             const dataLen = file.data.length;
+            this.startSection('header');
+            this.countBytes(192); // the tape header block
             this.generatePilot('Header');
             this.generateHeaderBlock(
                 file.name,
@@ -56,6 +58,8 @@ export class TapePulseGeneratorKernal extends TapePulseGenerator {
 
             this.sendPause('Header');
 
+            this.startSection('data');
+            this.countBytes(dataLen);
             this.generatePilot('Data');
 
             const totalCopies = 2;

@@ -8,6 +8,7 @@ export interface InputSpec {
     extended: boolean;
     turbo: boolean;
     compress: boolean;
+    pureData: boolean; // turbo blocks only: no header, filename or loader
     graphics: boolean;
     jump?: number;
     keepScreen: boolean;
@@ -46,6 +47,7 @@ function defaults(): Pending {
         extended: false,
         turbo: false,
         compress: false,
+        pureData: false,
         graphics: true,
         keepScreen: false,
         bar: { ...DEFAULT_BAR },
@@ -148,6 +150,9 @@ export function parseArgs(argv: string[]): Args {
                 input.turbo = true;
                 input.compress = true;
                 break;
+            case '--pure-data':
+                input.pureData = true;
+                break;
             case '-e':
             case '--extended':
                 input.extended = true;
@@ -211,6 +216,7 @@ export function parseArgs(argv: string[]): Args {
             input.jump !== undefined ||
             input.keepScreen ||
             input.loadScreen !== undefined ||
+            input.pureData ||
             barSet ||
             noProgress;
         if (turboOnly && !input.turbo) {

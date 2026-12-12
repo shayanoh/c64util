@@ -7,8 +7,14 @@ export type TapeProgressCallback = (current: number, total: number) => void;
 export type TapeProgressStartCallback = (total: number) => void;
 export type TapeProgressFinishCallback = () => void;
 
+// what the pulses that follow are for, for the size report
+export type TapeSection = 'header' | 'loader' | 'screen' | 'data';
+
 export interface TapePulseGeneratorOptions {
     pulseCallback: TapePulseCallback;
+    sectionCallback?: (section: TapeSection) => void;
+    // C64 bytes the section carries, once however often the tape repeats them
+    byteCallback?: (bytes: number) => void;
     progressStartCallback?: TapeProgressStartCallback;
     progressCallback?: TapeProgressCallback;
     progressFinishCallback?: TapeProgressFinishCallback;
@@ -19,13 +25,23 @@ export abstract class TapePulseGenerator {
     private progressCallback: TapeProgressCallback | undefined;
     private progressStartCallback: TapeProgressStartCallback | undefined;
     private progressFinishCallback: TapeProgressFinishCallback | undefined;
+    private sectionCallback: ((section: TapeSection) => void) | undefined;
+    private byteCallback: ((bytes: number) => void) | undefined;
     protected constructor(options: TapePulseGeneratorOptions) {
         this.callback = options.pulseCallback;
+        this.sectionCallback = options.sectionCallback;
+        this.byteCallback = options.byteCallback;
         this.progressCallback = options.progressCallback;
         this.progressStartCallback = options.progressStartCallback;
         this.progressFinishCallback = options.progressFinishCallback;
     }
 
+    protected startSection(section: TapeSection) {
+        this.sectionCallback?.(section);
+    }
+    protected countBytes(bytes: number) {
+        this.byteCallback?.(bytes);
+    }
     protected startProgress(total: number) {
         if (this.progressStartCallback) this.progressStartCallback(total);
     }

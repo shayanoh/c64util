@@ -1,80 +1,39 @@
-import { Writer } from '../base/writer.js';
-import chalk from 'chalk';
-import { C64FileInfo } from '../types/index.js';
 import { open } from 'fs/promises';
-import {
-    TapePulseGenerator,
-    TapePulseGeneratorOptions
-} from './tapePulseGenerator.js';
-import { TapePulseGeneratorTurbo } from './tapePulseGeneratorTurbo.js';
-import { TapePulseGeneratorKernal } from './tapePulseGeneratorKernal.js';
 import { WriterOptions } from '../base/writer.js';
+import { PulseWriter } from './pulseWriter.js';
 
-const PAUSE_INTRA_FILE_MS = 5000;
-
-export class TapWriter extends Writer {
+export class TapWriter extends PulseWriter {
     private totalBytes: number = 0;
 
-    private pulseGeneratorOptions: TapePulseGeneratorOptions;
     constructor(filePath: string, options: WriterOptions = {}) {
-        super(filePath, options);
-        this.pulseGeneratorOptions = {
-            pulseCallback: (cycles) => this.writePulse(cycles),
-            progressStartCallback: (total: number) => {
-                this.createProgressBar(
-                    total,
-                    `  ${chalk.cyan('Generating tape :current / :total bytes')} [:bar] :percent`
-                );
-            },
-            progressCallback: (current: number, total: number) => {
-                this.updateProgressAbsolute(current / total);
-            },
-            progressFinishCallback: () => {
-                this.finishProgress();
-            }
-        };
+        super(filePath, options, 'tape');
     }
 
-    // each file brings its own format
-    private generatorFor(file: C64FileInfo): TapePulseGenerator {
-        return file.turbo
-            ? new TapePulseGeneratorTurbo(
-                  this.pulseGeneratorOptions,
-                  file.turbo
-              )
-            : new TapePulseGeneratorKernal(this.pulseGeneratorOptions);
+    // long pulses take 4 bytes, the others 1
+    private pulseBytes(cycles: number) {
+        return cycles / 8 <= 255 ? 1 : 4;
     }
 
-    private writePulse(cycles: number) {
-        const tapValue = cycles / 8;
-        if (tapValue <= 255) {
-            const tapBuffer = Buffer.alloc(1, tapValue);
-            this.write(tapBuffer);
-            this.totalBytes += 1;
+    protected pulseSeconds(cycles: number) {
+        return this.clockSeconds(cycles);
+    }
+
+    protected writePulse(cycles: number) {
+        const size = this.pulseBytes(cycles);
+        if (size === 1) {
+            this.write(Buffer.alloc(1, cycles / 8));
         } else {
             // long pulses are stored in cycles, not in units of 8 cycles
             const tapBuffer = Buffer.alloc(4, 0);
             tapBuffer.writeUIntLE(Math.min(Math.round(cycles), 0xffffff), 1, 3);
             this.write(tapBuffer);
-            this.totalBytes += 4;
         }
+        this.totalBytes += size;
     }
 
-    supportsMultipleFiles(): boolean {
-        return true;
-    }
-
-    async writeContent(files: C64FileInfo[]): Promise<void> {
-        this.write(this.generateTapHeader(0)); // Placeholder header, will be overwritten later
+    protected placeholderHeader(): Buffer {
         this.totalBytes = 0;
-        for (let i = 0; i < files.length; i++) {
-            const generator = this.generatorFor(files[i]);
-            if (i > 0) {
-                generator.sendPause(PAUSE_INTRA_FILE_MS);
-            }
-
-            await generator.generatePulses(files[i]);
-        }
+        return this.generateTapHeader(0);
     }
 
     async close(): Promise<void> {

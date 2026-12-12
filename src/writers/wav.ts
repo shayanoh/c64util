@@ -1,87 +1,48 @@
-import { Writer } from '../base/writer.js';
 import chalk from 'chalk';
-import { C64FileInfo } from '../types/index.js';
-import { open, readFile } from 'fs/promises';
-import {
-    TapePulseGenerator,
-    TapePulseGeneratorOptions
-} from './tapePulseGenerator.js';
-import { TapePulseGeneratorTurbo } from './tapePulseGeneratorTurbo.js';
-import { TapePulseGeneratorKernal } from './tapePulseGeneratorKernal.js';
+import { open } from 'fs/promises';
 import { WriterOptions } from '../base/writer.js';
-const CLOCK_CYCLES = 985248;
-
-const PAUSE_INTRA_FILE_MS = 5000;
+import { PulseWriter } from './pulseWriter.js';
 
 const BYTE_HIGH = 0xff;
 const BYTE_MID = 0x80;
 const BYTE_LOW = 0x00;
 
-export class WavWriter extends Writer {
+export class WavWriter extends PulseWriter {
     private sampleRate: number;
     private totalSamples: number = 0;
 
-    private pulseGeneratorOptions: TapePulseGeneratorOptions;
     constructor(filePath: string, options: WriterOptions = {}) {
-        super(filePath, options);
+        super(filePath, options, 'audio');
         this.sampleRate = options.wavSampleRate || 48000;
-        this.pulseGeneratorOptions = {
-            pulseCallback: (cycles) => this.writePulse(cycles),
-            progressStartCallback: (total: number) => {
-                this.createProgressBar(
-                    total,
-                    `  ${chalk.cyan('Generating audio :current / :total bytes')} [:bar] :percent`
-                );
-            },
-            progressCallback: (current: number, total: number) => {
-                this.updateProgressAbsolute(current / total);
-            },
-            progressFinishCallback: () => {
-                this.finishProgress();
-            }
-        };
     }
 
-    // each file brings its own format
-    private generatorFor(file: C64FileInfo): TapePulseGenerator {
-        return file.turbo
-            ? new TapePulseGeneratorTurbo(
-                  this.pulseGeneratorOptions,
-                  file.turbo
-              )
-            : new TapePulseGeneratorKernal(this.pulseGeneratorOptions);
+    // 8 bit mono: a sample is a byte
+    private pulseBytes(cycles: number) {
+        return Math.round(this.clockSeconds(cycles) * this.sampleRate);
     }
 
-    private writePulse(cycles: number) {
-        const pulseSeconds = cycles / CLOCK_CYCLES;
-        const pulseSamples = Math.round(pulseSeconds * this.sampleRate);
+    // as it plays, with the rounding to whole samples
+    protected pulseSeconds(cycles: number) {
+        return this.pulseBytes(cycles) / this.sampleRate;
+    }
+
+    protected writePulse(cycles: number) {
+        const pulseSamples = this.pulseBytes(cycles);
         const halfSamples = Math.round(pulseSamples / 2);
 
         const pulseBuffer = Buffer.alloc(pulseSamples, BYTE_LOW);
         // If cycles is more than 10 milliseconds, it should be considered a pause,
         // otherwise it's a legitimate signal
-        if (cycles > 0.01 * CLOCK_CYCLES)
+        if (this.clockSeconds(cycles) > 0.01)
             pulseBuffer.fill(BYTE_MID, 0, pulseSamples);
         else pulseBuffer.fill(BYTE_HIGH, 0, halfSamples);
         this.write(pulseBuffer);
         this.totalSamples += pulseBuffer.length;
     }
 
-    supportsMultipleFiles(): boolean {
-        return true;
-    }
-
-    async writeContent(files: C64FileInfo[]): Promise<void> {
-        this.write(this.generateWavHeader(0)); // Placeholder header, will be overwritten later
+    protected placeholderHeader(): Buffer {
         this.totalSamples = 0;
-        for (let i = 0; i < files.length; i++) {
-            const generator = this.generatorFor(files[i]);
-            if (i > 0) {
-                generator.sendPause(PAUSE_INTRA_FILE_MS);
-            }
-
-            await generator.generatePulses(files[i]);
-        }
+        return this.generateWavHeader(0);
     }
 
     async close(): Promise<void> {
