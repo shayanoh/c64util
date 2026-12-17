@@ -124,6 +124,9 @@ export async function selectFile(
             '{gray-fg}up/down: navigate  enter: play  t: turbo  q: quit{/gray-fg}'
     });
 
+    // null: each entry as the command line built it
+    let override: Mode | null = null;
+
     const indexDigits = files.length >= 100 ? 3 : files.length >= 10 ? 2 : 1;
     const seconds = (i: number) => {
         const value = lengths.get(files[i])?.get(override ?? 'given');
@@ -151,9 +154,6 @@ export async function selectFile(
     // setItems keeps the selected row when the count is the same
     const refresh = () => list.setItems(files.map((_, i) => labelOf(i)));
     refresh();
-
-    // null: each entry as the command line built it
-    let override: Mode | null = null;
 
     function currentFile(): C64FileInfo {
         return inMode(files[list.selected as number], override);
