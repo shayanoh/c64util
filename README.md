@@ -140,9 +140,14 @@ c64util -i game.t64 -p -r 44100           # Play mode with custom sample rate
 In play mode:
 
 - **↑/↓** — Navigate programs
-- **Enter** — Select and play
+- **Enter** — Select and play (each row shows how many seconds it takes)
 - **t** — Toggle Kernal/Turbo loader
 - **q** — Return to file list (from player) or quit (from list)
+
+Multiload tapes (a loader followed by data parts, with silences of 2 seconds or
+more between them) are split at those silences in the list, as `part 2/5` and so
+on. Play the first part, let your C64 load it, and start the next part when the
+game asks for it. Converting with `-o` always keeps the whole tape.
 
 ### Convert Between Formats
 

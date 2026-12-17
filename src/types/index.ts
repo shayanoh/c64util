@@ -49,4 +49,6 @@ export interface C64FileInfo {
     data?: Buffer;
     headerBytes?: Buffer;
     rawCycles?: number[];
+    // a piece of a tape cut at its silences, by the player
+    section?: { part: number; of: number; startSeconds: number };
 }

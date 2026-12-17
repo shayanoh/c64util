@@ -13,6 +13,7 @@ import { readLoadScreen } from './readers/loadscreen.js';
 import { selectFile } from './player/fileSelector.js';
 import { playWavBuffer } from './player/audioPlayer.js';
 import { PulseWriter } from './writers/pulseWriter.js';
+import { splitAtSilences } from './player/splitSilences.js';
 import { printReport } from './report.js';
 
 function showFormats(): void {
@@ -331,7 +332,9 @@ for (const spec of options.inputs) {
 if (options.play) {
     const files: C64FileInfo[] = [];
     for (const i of inputs) {
-        files.push(...(await chosenFiles(i.spec, i.info, true)));
+        for (const f of await chosenFiles(i.spec, i.info, true)) {
+            files.push(...splitAtSilences(f));
+        }
     }
     const type = inputs.length === 1 ? inputs[0].info.type : '';
 

@@ -1,6 +1,7 @@
 import blessed from 'blessed';
 import { C64FileInfo } from '../types/index.js';
 import { DEFAULT_BAR } from '../args.js';
+import { tapeSeconds } from './tapeSeconds.js';
 
 interface SelectResult {
     file: C64FileInfo; // with the chosen tape format
@@ -8,6 +9,9 @@ interface SelectResult {
 }
 
 type Mode = 'kernal' | 'turbo' | 'text';
+
+// kept between visits to the list: the file, then the mode it is sent in
+const lengths = new WeakMap<C64FileInfo, Map<string, number>>();
 
 function givenMode(file: C64FileInfo): Mode {
     if (!file.turbo) return 'kernal';
@@ -26,6 +30,11 @@ function inMode(file: C64FileInfo, mode: Mode | null): C64FileInfo {
     return { ...file, turbo: { ...turbo, graphics: mode === 'turbo' } };
 }
 
+function clock(seconds: number): string {
+    const s = Math.round(seconds);
+    return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+}
+
 export async function selectFile(
     files: C64FileInfo[],
     inputType: string,
@@ -41,7 +50,7 @@ export async function selectFile(
     });
 
     const boxHeight = Math.min(files.length + 9, 21);
-    const boxWidth = 72;
+    const boxWidth = 78;
 
     const box = blessed.box({
         parent: screen,
@@ -116,21 +125,60 @@ export async function selectFile(
     });
 
     const indexDigits = files.length >= 100 ? 3 : files.length >= 10 ? 2 : 1;
-    files.forEach((f, i) => {
+    const seconds = (i: number) => {
+        const value = lengths.get(files[i])?.get(override ?? 'given');
+        return value === undefined ? '… s' : `${Math.round(value)} s`;
+    };
+    const labelOf = (i: number) => {
+        const f = files[i];
+        const num = `#${(i + 1).toString().padStart(indexDigits, '0')}`;
+        if (f.section) {
+            const s = f.section;
+            return (
+                `${num}  part ${s.part}/${s.of}  ` +
+                (f.name ? `"${f.name}"  ` : '') +
+                `at ${clock(s.startSeconds)}  (${seconds(i)})`
+            );
+        }
         const addrRange = `$${f.startAddr.toString(16).toUpperCase().padStart(4, '0')}-$${f.endAddr.toString(16).toUpperCase().padStart(4, '0')}`;
         const namePadded = ('"' + f.name + '"').padEnd(18);
-        let label = `#${(i + 1).toString().padStart(indexDigits, '0')}  ${f.type.padEnd(4)}  ${namePadded}  ${addrRange}  (${f.size} bytes)`;
+        let label = `${num}  ${f.type.padEnd(4)}  ${namePadded}  ${addrRange}  (${f.size} bytes, ${seconds(i)})`;
         if (f.rawCycles && f.rawCycles.length > 0) {
             label += '{grey-fg} (+ raw){/grey-fg}';
         }
-        list.add(label);
-    });
+        return label;
+    };
+    // setItems keeps the selected row when the count is the same
+    const refresh = () => list.setItems(files.map((_, i) => labelOf(i)));
+    refresh();
 
     // null: each entry as the command line built it
     let override: Mode | null = null;
 
     function currentFile(): C64FileInfo {
         return inMode(files[list.selected as number], override);
+    }
+
+    // the lengths come in one by one, so the list shows at once
+    let closed = false;
+    let round = 0;
+    async function measure() {
+        const mine = ++round;
+        for (let i = 0; i < files.length; i++) {
+            const key = override ?? 'given';
+            const known = lengths.get(files[i]) ?? new Map<string, number>();
+            lengths.set(files[i], known);
+            if (known.has(key)) continue;
+            try {
+                known.set(key, await tapeSeconds(inMode(files[i], override)));
+            } catch {
+                known.set(key, 0);
+            }
+            if (closed || mine !== round) return;
+            refresh();
+            screen.render();
+            await new Promise((r) => setImmediate(r));
+        }
     }
 
     function updateModeDisplay() {
@@ -150,12 +198,14 @@ export async function selectFile(
     list.select(selectedItemIndex);
     updateModeDisplay();
     list.on('select item', updateModeDisplay);
+    void measure();
 
     return new Promise((resolve) => {
         list.key(['enter'], () => {
             const selected = list.selected;
             if (selected !== null && selected >= 0 && selected < files.length) {
                 const file = currentFile();
+                closed = true;
                 screen.destroy();
                 resolve({ file, itemIndex: selected as number });
             }
@@ -164,10 +214,13 @@ export async function selectFile(
         list.key(['t'], () => {
             const next = { kernal: 'turbo', turbo: 'text', text: 'kernal' };
             override = next[givenMode(currentFile())] as Mode;
+            refresh();
             updateModeDisplay();
+            void measure();
         });
 
         list.key(['escape', 'q', 'C-c'], () => {
+            closed = true;
             screen.destroy();
             resolve(null);
         });
