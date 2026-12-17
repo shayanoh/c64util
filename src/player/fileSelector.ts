@@ -8,13 +8,15 @@ interface SelectResult {
     itemIndex: number;
 }
 
-type Mode = 'kernal' | 'turbo' | 'text';
+type Mode = 'kernal' | 'turbo' | 'text' | 'packed' | 'packedText';
 
 // kept between visits to the list: the file, then the mode it is sent in
 const lengths = new WeakMap<C64FileInfo, Map<string, number>>();
 
 function givenMode(file: C64FileInfo): Mode {
     if (!file.turbo) return 'kernal';
+    if (file.turbo.compress)
+        return file.turbo.graphics ? 'packed' : 'packedText';
     return file.turbo.graphics ? 'turbo' : 'text';
 }
 
@@ -27,7 +29,14 @@ function inMode(file: C64FileInfo, mode: Mode | null): C64FileInfo {
         keepScreen: false,
         bar: { ...DEFAULT_BAR }
     };
-    return { ...file, turbo: { ...turbo, graphics: mode === 'turbo' } };
+    return {
+        ...file,
+        turbo: {
+            ...turbo,
+            graphics: mode === 'turbo' || mode === 'packed',
+            compress: mode === 'packed' || mode === 'packedText'
+        }
+    };
 }
 
 function clock(seconds: number): string {
@@ -182,10 +191,15 @@ export async function selectFile(
     }
 
     function updateModeDisplay() {
+        const turbo = '{red-fg}Turbo{/red-fg}';
+        const packed = '{red-fg}Compressed Turbo{/red-fg}';
+        const text = ' {green-fg}(Text Mode){/green-fg}';
         const names = {
             kernal: 'Kernal',
-            turbo: '{red-fg}Turbo{/red-fg}',
-            text: '{red-fg}Turbo{/red-fg} {green-fg}(Text Mode){/green-fg}'
+            turbo,
+            text: turbo + text,
+            packed,
+            packedText: packed + text
         };
         modeText.setContent(
             `{white-fg}Mode:{/white-fg} ${names[givenMode(currentFile())]} ` +
@@ -212,7 +226,13 @@ export async function selectFile(
         });
 
         list.key(['t'], () => {
-            const next = { kernal: 'turbo', turbo: 'text', text: 'kernal' };
+            const next = {
+                kernal: 'turbo',
+                turbo: 'text',
+                text: 'packed',
+                packed: 'packedText',
+                packedText: 'kernal'
+            };
             override = next[givenMode(currentFile())] as Mode;
             refresh();
             updateModeDisplay();

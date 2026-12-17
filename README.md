@@ -141,7 +141,8 @@ In play mode:
 
 - **↑/↓** — Navigate programs
 - **Enter** — Select and play (each row shows how many seconds it takes)
-- **t** — Toggle Kernal/Turbo loader
+- **t** — Cycle Kernal, Turbo, Turbo (text mode), Compressed Turbo and
+  Compressed Turbo (text mode)
 - **q** — Return to file list (from player) or quit (from list)
 
 Multiload tapes (a loader followed by data parts, with silences of 2 seconds or
