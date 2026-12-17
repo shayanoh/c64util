@@ -23,6 +23,7 @@ export interface Args {
     preview: boolean;
     formats: boolean;
     help: boolean;
+    version: boolean;
     inputs: InputSpec[];
 }
 
@@ -77,7 +78,7 @@ function pair(text: string, option: string, max: [number, number], min = 0) {
 // "-te" is two flags, "-r44100" and "--rate=44100" are an option and its value
 function split(argv: string[]): string[] {
     return argv.flatMap((arg) => {
-        if (/^-[tTepFh]{2,}$/.test(arg)) {
+        if (/^-[tTepFhv]{2,}$/.test(arg)) {
             return [...arg.slice(1)].map((c) => '-' + c);
         }
         const joined =
@@ -93,6 +94,7 @@ export function parseArgs(argv: string[]): Args {
         preview: true,
         formats: false,
         help: false,
+        version: false,
         inputs: []
     };
     const common = defaults();
@@ -140,6 +142,10 @@ export function parseArgs(argv: string[]): Args {
             case '-h':
             case '--help':
                 args.help = true;
+                break;
+            case '-v':
+            case '--version':
+                args.version = true;
                 break;
             case '-t':
             case '--turbo':
@@ -200,7 +206,7 @@ export function parseArgs(argv: string[]): Args {
     }
 
     args.help ||= argv.length === 0;
-    if (args.help || args.formats) return args;
+    if (args.help || args.formats || args.version) return args;
 
     if (inputs.length === 0) throw new Error('no input: use -i <file>');
     if (args.play && args.output) {

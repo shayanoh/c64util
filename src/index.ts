@@ -2,6 +2,7 @@
 
 import { Args, InputSpec, parseArgs } from './args.js';
 import chalk from 'chalk';
+import { readFileSync } from 'fs';
 import { stat } from 'fs/promises';
 import { Reader } from './base/reader.js';
 import { C64FileInfo, C64Info } from './types/index.js';
@@ -76,6 +77,13 @@ function showFormats(): void {
     );
 }
 
+const { version } = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+) as { version: string };
+const banner = chalk.bold.cyan(
+    `\n📼 C64Util v${version} - Commodore 64 Tape Utility`
+);
+
 function fail(message: string): never {
     console.log(chalk.red('✗ Error: ') + message);
     process.exit(1);
@@ -88,6 +96,11 @@ try {
     fail((err as Error).message + '\nUse --help to see usage.');
 }
 
+if (options.version) {
+    console.log(version);
+    process.exit(0);
+}
+
 if (options.formats) {
     showFormats();
     process.exit(0);
@@ -95,7 +108,7 @@ if (options.formats) {
 
 if (options.help) {
     console.log(
-        chalk.bold.cyan('\n📼 C64Util - Commodore 64 Tape Utility') +
+        banner +
             '\n\n' +
             chalk.bold('Usage:') +
             ' c64util -i <input> [options]\n\n' +
@@ -136,7 +149,10 @@ if (options.help) {
             '        List supported formats\n' +
             '  ' +
             chalk.yellow('-h, --help') +
-            '           Show this help text\n\n' +
+            '           Show this help text\n' +
+            '  ' +
+            chalk.yellow('-v, --version') +
+            '        Show the version\n\n' +
             chalk.bold('Several inputs:') +
             ' repeat -i. -t, -T, -e, -f and the loader options\n' +
             '  below belong to the -i before them; before the first -i, to all.\n\n' +
@@ -165,6 +181,8 @@ if (options.help) {
     );
     process.exit(0);
 }
+
+console.log(banner + '\n');
 
 async function readInput(input: InputSpec): Promise<C64Info> {
     let reader: Reader;
