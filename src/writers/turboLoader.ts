@@ -16,6 +16,8 @@ export interface TurboAssets {
     headerAddr: number;
     unpacker: Buffer; // without the load address
     unpackerAddr: number; // where it was assembled; it runs anywhere
+    clear: Buffer; // zeroes the loading picture's bitmap; without load address
+    clearAddr: number; // where it must run
     loaderLabel: Labels;
     headerLabel: Labels;
     unpackerLabel: Labels;
@@ -46,6 +48,7 @@ export async function loadTurboAssets(): Promise<TurboAssets> {
     const [loadAddr, loader] = await prg('loader.prg');
     const [headerAddr, header] = await prg('loader_header.prg');
     const [unpackerAddr, unpacker] = await prg('unpacker.prg');
+    const [clearAddr, clear] = await prg('clear.prg');
     return {
         loader,
         loadAddr,
@@ -53,6 +56,8 @@ export async function loadTurboAssets(): Promise<TurboAssets> {
         headerAddr,
         unpacker,
         unpackerAddr,
+        clear,
+        clearAddr,
         loaderLabel: await labels('loader.lbl'),
         headerLabel: await labels('loader_header.lbl'),
         unpackerLabel: await labels('unpacker.lbl')

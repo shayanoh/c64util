@@ -20,7 +20,11 @@ the code is split into two parts.
    loader.
 3. **unpacker**: Used by `-T`. Sent over tape into the program's own memory;
    unpacks one chunk each time the loader is pointed at it.
-4. **loading.graphicscreen**: This is the turbo loader graphic screen.
+4. **clear**: Sent before the loading picture, to the last text screen line
+   (`$07c0`). Zeroes the picture's bitmap (`$e000-$ff3f`) so no garbage shows
+   while the picture loads. Run like the unpacker: the hook is pointed at it, it
+   puts the jump back itself.
+5. **loading.graphicscreen**: This is the turbo loader graphic screen.
 
 ## What depends on the loader
 
@@ -38,6 +42,7 @@ Check these when changing the loader. `pnpm run buildasm` writes `.lbl` files to
 | zero page `$61-$6b`            | loader; unpacker uses `$61-$64`, saves `$67-68` |
 | `$01 = $05` while loading      | RAM everywhere but I/O: `-T` reads it back      |
 | block format, pulse lengths    | `tapePulseGeneratorTurbo.ts`, `test/decode.ts`  |
+| clear's loop timing            | `CLEAR_CYCLES` in `tapePulseGeneratorTurbo.ts`  |
 | unpacker's loop timing         | `unpackCycles` in `lzPacker.ts` (silences)      |
 | addresses `$02A7`, `$0351`     | README (jumping back for the next program)      |
 

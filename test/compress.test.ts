@@ -37,7 +37,7 @@ function file(start: number, length: number): C64FileInfo {
 
 // Plays the blocks into memory, running the unpacker where the loader would
 async function load(blocks: Block[]) {
-    const { headerLabel, unpacker } = await loadTurboAssets();
+    const { headerLabel, unpacker, clearAddr } = await loadTurboAssets();
     const operand = headerLabel('blockDone') + 1;
     const memory = new Uint8Array(0x10000);
     const written = new Set<number>();
@@ -46,6 +46,12 @@ async function load(blocks: Block[]) {
     let unpacked = 0;
     for (const [n, block] of blocks.entries()) {
         const { start, data } = block;
+        if (start === operand && (data[0] | (data[1] << 8)) === clearAddr) {
+            // clear.asm: zeroes the picture's bitmap (test/clear.test.ts)
+            memory.fill(0, 0xe000, 0xff40);
+            for (let i = 0xe000; i < 0xff40; i++) written.add(i);
+            continue;
+        }
         if (start === operand) {
             assert.equal(data[0] | (data[1] << 8), code, 'hook target');
             const before = memory.slice();

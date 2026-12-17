@@ -23,6 +23,8 @@ const COLOR_RAM = 0xd800;
 // where the loading picture goes
 const PICTURE_SCREEN = 0xc800;
 const PICTURE_BITMAP = 0xe000;
+// worst case cycles of c64turbo/clear.asm (about 88000): change them together
+const CLEAR_CYCLES = 90000;
 
 type Range = [number, number]; // start, end (exclusive)
 
@@ -138,6 +140,26 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
             workspace.buffer >> 8;
         const at = workspace.unpacker;
         this.generateTurboBuffer(at, at + code.length, code);
+    }
+
+    // The picture's bitmap is loaded over whatever was in memory: zero it
+    // first, in a short routine run like the unpacker, so no garbage shows.
+    // The routine sits on the last text screen line and is spaced out again.
+    private sendClear() {
+        const { clear, clearAddr, headerLabel } = this.assets;
+        this.generateTurboBuffer(clearAddr, clearAddr + clear.length, clear);
+        const operand = headerLabel('blockDone') + 1;
+        this.generateTurboBuffer(
+            operand,
+            operand + 2,
+            Buffer.from([clearAddr & 0xff, clearAddr >> 8])
+        );
+        this.sendPause(silenceMs(CLEAR_CYCLES));
+        this.generateTurboBuffer(
+            clearAddr,
+            clearAddr + clear.length,
+            Buffer.alloc(clear.length, 0x20)
+        );
     }
 
     private hook(workspace: Workspace) {
@@ -267,6 +289,8 @@ export class TapePulseGeneratorTurbo extends TapePulseGenerator {
         const workspace = this.turbo.compress
             ? this.findWorkspace(file.startAddr, data)
             : null;
+        // first, so the unpacker's workspace may cover the clearing code
+        if (this.turbo.graphics) this.sendClear();
         if (workspace) this.sendUnpacker(workspace);
         await this.sendProgram(file.startAddr, data, workspace);
     }
